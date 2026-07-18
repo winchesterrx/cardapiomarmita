@@ -11,6 +11,7 @@ import MyOrders        from './pages/MyOrders';
 import AdminLogin      from './pages/AdminLogin';
 import AdminDashboard  from './pages/AdminDashboard';
 import AdminMenu       from './pages/AdminMenu';
+import AdminCoupons    from './pages/AdminCoupons';
 import KitchenReport   from './pages/KitchenReport';
 
 export default function App() {
@@ -54,6 +55,9 @@ export default function App() {
             } />
             <Route path="/admin/relatorio" element={
               <ProtectedRoute><KitchenReport /></ProtectedRoute>
+            } />
+            <Route path="/admin/cupons" element={
+              <ProtectedRoute><AdminCoupons /></ProtectedRoute>
             } />
 
             {/* Fallback */}

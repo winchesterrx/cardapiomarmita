@@ -9,6 +9,7 @@ const productsRouter = require('./routes/products');
 const menusRouter    = require('./routes/menus');
 const ordersRouter   = require('./routes/orders');
 const settingsRouter = require('./routes/settings');
+const couponsRouter  = require('./routes/coupons');
 
 const app  = express();
 const PORT = process.env.PORT || 3001;
@@ -26,6 +27,7 @@ app.use('/api/products', productsRouter);
 app.use('/api/menus',    menusRouter);
 app.use('/api/orders',   ordersRouter);
 app.use('/api/settings', settingsRouter);
+app.use('/api/coupons',  couponsRouter);
 
 // Health check
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));

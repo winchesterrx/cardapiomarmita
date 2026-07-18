@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Trash2, MapPin, MessageCircle, Info, Plus, Minus, CheckCircle2, Package, Truck, Store, ShoppingCart } from 'lucide-react';
+import { ArrowLeft, Trash2, MapPin, MessageCircle, Info, Plus, Minus, CheckCircle2, Package, Truck, Store, ShoppingCart, Tag, Loader2 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { useCart } from '../context/CartContext';
 import { useUser } from '../context/UserContext';
 import api from '../lib/api';
@@ -24,17 +25,70 @@ export default function CheckoutPage() {
   });
   const [saving, setSaving] = useState(false);
   const [deliveryFee, setDeliveryFee] = useState(0);
+  const [storeOpen, setStoreOpen] = useState(true);
+  
+  const [couponCode, setCouponCode] = useState('');
+  const [coupon, setCoupon] = useState(null);
+  const [validatingCoupon, setValidatingCoupon] = useState(false);
+  const [couponError, setCouponError] = useState('');
 
   useEffect(() => {
     api.get('/settings').then(res => {
       if (res.data.delivery_fee) {
         setDeliveryFee(Number(res.data.delivery_fee));
       }
+      if (res.data.store_open !== undefined) {
+        setStoreOpen(res.data.store_open === 'true');
+      }
     }).catch(console.error);
   }, []);
 
-  const finalDeliveryFee = form.deliveryType === 'delivery' ? deliveryFee : 0;
-  const finalTotal = total + finalDeliveryFee;
+  const validateCoupon = async (e) => {
+    e?.preventDefault();
+    if (!couponCode) return;
+    setValidatingCoupon(true);
+    setCouponError('');
+    try {
+      const { data } = await api.post('/coupons/validate', { code: couponCode.toUpperCase() });
+      setCoupon(data);
+      toast.success('Cupom aplicado!');
+    } catch (err) {
+      setCoupon(null);
+      setCouponError(err.response?.data?.error || 'Cupom inválido');
+    } finally {
+      setValidatingCoupon(false);
+    }
+  };
+
+  let finalDeliveryFee = form.deliveryType === 'delivery' ? deliveryFee : 0;
+  let discountAmount = 0;
+  
+  if (coupon) {
+    if (coupon.type === 'fixed') {
+      discountAmount = parseFloat(coupon.value);
+    } else if (coupon.type === 'percentage') {
+      discountAmount = total * (parseFloat(coupon.value) / 100);
+    } else if (coupon.type === 'free_shipping') {
+      discountAmount = finalDeliveryFee;
+      finalDeliveryFee = 0;
+    }
+  }
+
+  let finalTotal = total + finalDeliveryFee - discountAmount;
+  if (finalTotal < 0) finalTotal = 0;
+
+  if (!storeOpen) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1rem', background: 'var(--bg-body)' }}>
+        <div style={{ width: 80, height: 80, borderRadius: '50%', background: 'var(--surface-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '1.5rem' }}>
+          <Store size={40} color="var(--text-muted)" />
+        </div>
+        <h2 className="font-display" style={{ color: 'var(--text-primary)', fontSize: '1.5rem', marginBottom: '0.5rem' }}>Loja Fechada</h2>
+        <p style={{ color: 'var(--text-muted)', marginBottom: '2rem' }}>No momento não estamos aceitando novos pedidos.</p>
+        <button className="btn-primary" onClick={() => navigate('/')}>Voltar ao Cardápio</button>
+      </div>
+    );
+  }
 
   if (totalItems === 0 && !saving) {
     return (
@@ -63,6 +117,7 @@ export default function CheckoutPage() {
         address_neighborhood: form.addressNeighborhood,
         address_reference: form.addressReference,
         payment_method: form.payment,
+        coupon_code: coupon ? coupon.code : undefined,
         change_for: form.payment === 'Dinheiro' && form.changeFor ? Number(form.changeFor.replace(',', '.')) || null : null,
         obs: form.obs,
         items: items.map(i => ({
@@ -98,7 +153,12 @@ export default function CheckoutPage() {
         }
       });
       text += `\n*Subtotal:* ${formatBRL(total)}\n`;
-      if (finalDeliveryFee > 0) text += `*Taxa de Entrega:* ${formatBRL(finalDeliveryFee)}\n`;
+      if (form.deliveryType === 'delivery' && deliveryFee > 0 && !(coupon?.type === 'free_shipping')) {
+        text += `*Taxa de Entrega:* ${formatBRL(deliveryFee)}\n`;
+      }
+      if (coupon) {
+        text += `*Desconto (${coupon.code}):* -${formatBRL(discountAmount)}\n`;
+      }
       text += `*Total a pagar:* ${formatBRL(finalTotal)}\n`;
       
       text += `\n*Pagamento:* ${form.payment}\n`;
@@ -245,6 +305,31 @@ export default function CheckoutPage() {
             </div>
           </section>
 
+          {/* Seção de Cupom */}
+          <section>
+            <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Tag size={18} color="var(--primary)" /> Cupom de Desconto
+            </h3>
+            <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <input className="input-field" placeholder="Insira o código do cupom" value={couponCode} onChange={e => { setCouponCode(e.target.value.toUpperCase()); setCouponError(''); setCoupon(null); }} style={{ flex: 1 }} disabled={validatingCoupon} />
+              <button type="button" className="btn-primary" onClick={validateCoupon} disabled={validatingCoupon || !couponCode}>
+                {validatingCoupon ? <Loader2 size={16} className="spin" /> : 'Aplicar'}
+              </button>
+            </div>
+            {couponError && <p style={{ color: '#ef4444', fontSize: '0.85rem', marginTop: '0.5rem', fontWeight: 600 }}>{couponError}</p>}
+            {coupon && (
+              <div style={{ marginTop: '0.75rem', padding: '0.75rem', background: 'var(--primary-sub)', borderRadius: 'var(--radius-md)', fontSize: '0.9rem', color: 'var(--primary)', fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <CheckCircle2 size={18} />
+                  Cupom {coupon.code} aplicado! (-{formatBRL(discountAmount)})
+                </div>
+                <button type="button" onClick={() => { setCoupon(null); setCouponCode(''); }} style={{ background: 'none', border: 'none', color: 'var(--primary)', cursor: 'pointer' }}>
+                  <Trash2 size={16} />
+                </button>
+              </div>
+            )}
+          </section>
+
           {/* Seção 3: Pagamento */}
           <section>
             <h3 style={{ fontSize: '1.1rem', fontWeight: 700, marginBottom: '1rem', color: 'var(--text-primary)' }}>Forma de Pagamento</h3>
@@ -299,6 +384,12 @@ export default function CheckoutPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: 'var(--text-secondary)', marginBottom: '0.2rem' }}>
                   <span>Subtotal: {formatBRL(total)}</span>
                   <span>Taxa de Entrega: {formatBRL(finalDeliveryFee)}</span>
+                </div>
+              )}
+              {coupon && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', color: 'var(--primary)', marginBottom: '0.2rem', fontWeight: 600 }}>
+                  <span>Desconto ({coupon.code})</span>
+                  <span>-{formatBRL(discountAmount)}</span>
                 </div>
               )}
               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>

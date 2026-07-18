@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { RefreshCw, Printer, ChefHat, LogOut, BarChart3, Calendar, Search, Clock, Package, CheckCircle, XCircle, Loader2, UtensilsCrossed, Box, DollarSign, Hourglass, Utensils, MapPin, MessageSquare, MessageCircle, CreditCard, Settings, X, Save } from 'lucide-react';
+import { RefreshCw, Printer, ChefHat, LogOut, BarChart3, Calendar, Search, Clock, Package, CheckCircle, XCircle, Loader2, UtensilsCrossed, Box, DollarSign, Hourglass, Utensils, MapPin, MessageSquare, MessageCircle, CreditCard, Settings, X, Save, Tag } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -220,12 +220,14 @@ export default function AdminDashboard() {
   const [printOrder, setPrintOrder] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [deliveryFee, setDeliveryFee]   = useState('');
+  const [storeOpen, setStoreOpen]       = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
 
   const loadSettings = async () => {
     try {
       const { data } = await api.get('/settings');
       if (data.delivery_fee) setDeliveryFee(data.delivery_fee);
+      if (data.store_open !== undefined) setStoreOpen(data.store_open === 'true');
     } catch (err) {
       console.error(err);
     }
@@ -234,7 +236,7 @@ export default function AdminDashboard() {
   const saveSettings = async () => {
     setSavingSettings(true);
     try {
-      await api.post('/settings', { delivery_fee: deliveryFee || 0 });
+      await api.post('/settings', { delivery_fee: deliveryFee || 0, store_open: storeOpen.toString() });
       toast.success('Configurações salvas!');
       setShowSettings(false);
     } catch {
@@ -300,6 +302,9 @@ export default function AdminDashboard() {
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button className="btn-ghost" onClick={() => navigate('/admin/cardapio')} style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.1)' }}>
             <Package size={16} /> Cardápio
+          </button>
+          <button className="btn-ghost" onClick={() => navigate('/admin/cupons')} style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.1)' }}>
+            <Tag size={16} /> Cupons
           </button>
           <button className="btn-ghost" onClick={() => setShowSettings(true)} style={{ color: '#fff', border: '1px solid rgba(255,255,255,0.3)', background: 'rgba(255,255,255,0.1)' }}>
             <Settings size={16} /> Frete
@@ -431,6 +436,17 @@ export default function AdminDashboard() {
                   value={deliveryFee} onChange={e => setDeliveryFee(e.target.value)}
                   placeholder="Ex: 5.00"
                 />
+              </div>
+              <div style={{ marginBottom: '1.5rem' }}>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={storeOpen}
+                    onChange={e => setStoreOpen(e.target.checked)}
+                    style={{ width: 18, height: 18 }}
+                  />
+                  Loja Aberta (Aceitando Pedidos)
+                </label>
               </div>
               <button className="btn-primary" onClick={saveSettings} disabled={savingSettings} style={{ width: '100%', padding: '0.8rem' }}>
                 {savingSettings ? <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> : <><Save size={18} /> Salvar Configurações</>}

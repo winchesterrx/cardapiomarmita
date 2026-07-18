@@ -64,7 +64,8 @@ router.post('/', async (req, res) => {
   const { 
     customer_name, customer_phone, payment_method, change_for, obs, items,
     delivery_type, delivery_fee,
-    address_street, address_number, address_neighborhood, address_reference
+    address_street, address_number, address_neighborhood, address_reference,
+    coupon_code
   } = req.body;
 
   if (!customer_name || !payment_method || !Array.isArray(items) || items.length === 0)
@@ -77,6 +78,12 @@ router.post('/', async (req, res) => {
   const conn = await db.getConnection();
   try {
     await conn.beginTransaction();
+
+    // Verifica se a loja está aberta
+    const [settings] = await conn.query("SELECT setting_value FROM settings WHERE setting_key = 'store_open'");
+    if (settings.length > 0 && settings[0].setting_value !== 'true') {
+      throw new Error('A loja está fechada no momento.');
+    }
 
     // Valida estoque e calcula total
     let total = 0;
@@ -102,19 +109,44 @@ router.post('/', async (req, res) => {
     }
 
     // Soma a taxa de entrega
-    const fee = parseFloat(delivery_fee) || 0;
+    let fee = parseFloat(delivery_fee) || 0;
+    
+    let coupon_id = null;
+    let discount_amount = 0;
+
+    if (coupon_code) {
+      const [coupons] = await conn.query('SELECT * FROM coupons WHERE code = ? AND is_active = 1', [coupon_code]);
+      if (coupons.length > 0) {
+        const coupon = coupons[0];
+        coupon_id = coupon.id;
+        if (coupon.type === 'fixed') {
+          discount_amount = parseFloat(coupon.value);
+        } else if (coupon.type === 'percentage') {
+          discount_amount = total * (parseFloat(coupon.value) / 100);
+        } else if (coupon.type === 'free_shipping') {
+          discount_amount = fee;
+          fee = 0; // zera a taxa de entrega
+        }
+      } else {
+        throw new Error('Cupom inválido ou inativo.');
+      }
+    }
+
     total += fee;
+    total -= discount_amount;
+    if (total < 0) total = 0;
 
     // Cria o pedido
     await conn.query(
       `INSERT INTO orders (
         id, customer_name, customer_phone, payment_method, change_for, total_amount, status, obs,
-        delivery_type, delivery_fee, address_street, address_number, address_neighborhood, address_reference
-       ) VALUES (UUID(), ?, ?, ?, ?, ?, 'pendente', ?, ?, ?, ?, ?, ?, ?)`,
+        delivery_type, delivery_fee, address_street, address_number, address_neighborhood, address_reference, coupon_id, discount_amount
+       ) VALUES (UUID(), ?, ?, ?, ?, ?, 'pendente', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         customer_name, customer_phone || null, payment_method, change_for || null, total, obs || null,
         delivery_type || 'delivery', fee,
-        address_street || null, address_number || null, address_neighborhood || null, address_reference || null
+        address_street || null, address_number || null, address_neighborhood || null, address_reference || null,
+        coupon_id, discount_amount
       ]
     );
 

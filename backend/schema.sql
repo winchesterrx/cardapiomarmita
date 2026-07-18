@@ -59,6 +59,31 @@ CREATE TABLE menu_items (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------
+-- Tabela: settings (Configurações da Loja)
+-- ----------------------------------------------------------
+DROP TABLE IF EXISTS settings;
+CREATE TABLE settings (
+  setting_key   VARCHAR(50)  NOT NULL,
+  setting_value VARCHAR(255) NOT NULL,
+  PRIMARY KEY (setting_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------
+-- Tabela: coupons (Cupons de Desconto)
+-- ----------------------------------------------------------
+DROP TABLE IF EXISTS coupons;
+CREATE TABLE coupons (
+  id          VARCHAR(36)   NOT NULL,
+  code        VARCHAR(50)   NOT NULL,
+  type        VARCHAR(20)   NOT NULL DEFAULT 'fixed', -- 'fixed', 'percentage', 'free_shipping'
+  value       DECIMAL(10,2) DEFAULT NULL,
+  is_active   TINYINT(1)    NOT NULL DEFAULT 1,
+  created_at  TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_code (code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ----------------------------------------------------------
 -- Tabela: orders (Pedidos)
 -- ----------------------------------------------------------
 DROP TABLE IF EXISTS orders;
@@ -72,9 +97,14 @@ CREATE TABLE orders (
   status           VARCHAR(20)  NOT NULL DEFAULT 'pendente',
   order_date       TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   obs              TEXT,
+  customer_phone   VARCHAR(20)           DEFAULT NULL,
+  coupon_id        VARCHAR(36)           DEFAULT NULL,
+  discount_amount  DECIMAL(10,2)         DEFAULT 0.00,
   PRIMARY KEY (id),
   KEY idx_order_date (order_date),
-  KEY idx_status (status)
+  KEY idx_status (status),
+  KEY idx_coupon (coupon_id),
+  CONSTRAINT fk_order_coupon FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------
@@ -117,7 +147,14 @@ SET FOREIGN_KEY_CHECKS = 1;
 -- ============================================================
 
 -- ----------------------------------------------------------
--- 1. Produto Base — Prato do Dia (Obrigatório para ligar os tamanhos)
+-- 1. Configurações Padrão
+-- ----------------------------------------------------------
+INSERT INTO settings (setting_key, setting_value) VALUES
+  ('delivery_fee', '5.00'),
+  ('store_open', 'true');
+
+-- ----------------------------------------------------------
+-- 2. Produto Base — Prato do Dia (Obrigatório para ligar os tamanhos)
 -- ----------------------------------------------------------
 INSERT INTO products (id, name, description, image_url, category, is_active) VALUES
   ('prod-dish', 'Prato do Dia', '', '', 'marmita', 1);
